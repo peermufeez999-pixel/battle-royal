@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Frontier Royale — Realistic Endless 3D Battle</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      overflow: hidden;
+      background: #0b0e14;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      color: #f4f6fa;
+    }
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: none;
+    }
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 22px;
+      height: 22px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    #crosshair::before, #crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(255, 255, 255, 0.85);
+      box-shadow: 0 0 4px rgba(0,0,0,0.8);
+    }
+    #crosshair::before { width: 2px; height: 22px; left: 10px; top: 0; }
+    #crosshair::after { width: 22px; height: 2px; top: 10px; left: 0; }
+
+    .top-bar {
+      position: fixed;
+      top: 18px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .stat-pill {
+      background: rgba(15, 19, 28, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 0.9rem;
+      line-height: 1.4;
+    }
+    .stat-pill strong {
+      color: #ffbe3b;
+      font-size: 1.05rem;
+    }
+
+    .bottom-bar {
+      position: fixed;
+      bottom: 20px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .vitals {
+      background: rgba(15, 19, 28, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      padding: 14px 18px;
+      border-radius: 14px;
+      min-width: 240px;
+    }
+    .bar-wrap {
+      height: 10px;
+      background: rgba(255,255,255,0.12);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+      margin-bottom: 10px;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      transition: width 0.15s ease;
+    }
+    #hp-fill { background: linear-gradient(90deg, #e03131, #ff6b6b); }
+    #armor-fill { background: linear-gradient(90deg, #1971c2, #4dabf7); width: 60%; }
+
+    .weapons-hud {
+      display: flex;
+      gap: 10px;
+    }
+    .weapon-slot {
+      background: rgba(15, 19, 28, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(8px);
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.85rem;
+      min-width: 118px;
+    }
+    .weapon-slot.active {
+      border-color: #ffbe3b;
+      box-shadow: 0 0 14px rgba(255, 190, 59, 0.3);
+      color: #ffbe3b;
+    }
+
+    #prompt-banner {
+      position: fixed;
+      bottom: 115px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 19, 28, 0.85);
+      border: 1px solid #ffbe3b;
+      color: #ffe082;
+      padding: 8px 16px;
+      border-radius: 999px;
+      font-size: 0.88rem;
+      display: none;
+    }
+
+    /* Overlay Menu / Game Over */
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at top, rgba(32, 42, 64, 0.88), rgba(9, 12, 18, 0.96));
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      z-index: 20;
+    }
+    .menu-card {
+      max-width: 540px;
+      width: 100%;
+      background: rgba(18, 22, 33, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 22px;
+      padding: 32px;
+      text-align: center;
+      box-shadow: 0 24px 60px rgba(0,0,0,0.65);
+    }
+    .menu-card h1 {
+      font-size: 2.2rem;
+      letter-spacing: 1.5px;
+      color: #ffbe3b;
+      margin-bottom: 8px;
+    }
+    .menu-card p {
+      color: #b7c0d1;
+      line-height: 1.55;
+      margin-bottom: 20px;
+      font-size: 0.95rem;
+    }
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      text-align: left;
+      background: rgba(255,255,255,0.04);
+      padding: 16px;
+      border-radius: 14px;
+      margin-bottom: 24px;
+      font-size: 0.86rem;
+      color: #dce3f0;
+    }
+    .play-btn {
+      background: linear-gradient(135deg, #ffbe3b, #e88d14);
+      color: #11141c;
+      font-weight: 800;
+      font-size: 1rem;
+      padding: 14px 32px;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      letter-spacing: 0.5px;
+    }
+    .play-btn:hover { filter: brightness(1.08); }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas"></canvas>
+
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div class="top-bar">
+      <div class="stat-pill">
+        <div>Eliminations: <strong id="kills-count">0</strong></div>
+        <div>Sector: <strong id="sector-coord">0, 0</strong></div>
+      </div>
+      <div class="stat-pill" style="text-align: right;">
+        <div>Mode: <strong id="mode-status">On Foot</strong></div>
+        <div style="font-size: 0.78rem; color: #9aa5b8;">Click screen to lock aim • ESC for menu</div>
+      </div>
+    </div>
+
+    <div id="prompt-banner">Press [E] to Drive / Exit SUV</div>
+
+    <div class="bottom-bar">
+      <div class="vitals">
+        <div style="display:flex; justify-content:space-between; font-size:0.84rem;">
+          <span>HP</span><span id="hp-text">100</span>
+        </div>
+        <div class="bar-wrap"><div class="bar-fill" id="hp-fill"></div></div>
+        <div style="display:flex; justify-content:space-between; font-size:0.84rem;">
+          <span>Vest / Armor</span><span id="armor-text">60</span>
+        </div>
+        <div class="bar-wrap" style="margin-bottom:0;"><div class="bar-fill" id="armor-fill"></div></div>
+      </div>
+
+      <div class="weapons-hud">
+        <div class="weapon-slot active" id="slot-1">[1] Assault Rifle</div>
+        <div class="weapon-slot" id="slot-2">[2] Tactical SMG</div>
+        <div class="weapon-slot" id="slot-3">[3] Marksman Rifle</div>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div class="menu-card">
+      <h1 id="menu-title">FRONTIER ROYALE</h1>
+      <p id="menu-desc">
+        Realistic endless 3D combat zone with houses, highways, driveable SUVs, multiple firearms, and patrolling opponents across an infinite map.
+      </p>
+      <div class="controls-grid">
+        <div><strong>WASD</strong> — Move / Drive</div>
+        <div><strong>Mouse + Click</strong> — Aim &amp; Fire</div>
+        <div><strong>1 / 2 / 3</strong> — Switch Weapons</div>
+        <div><strong>E</strong> — Enter / Exit SUV</div>
+        <div><strong>Shift</strong> — Sprint / Nitro</div>
+        <div><strong>Space</strong> — Jump</div>
+      </div>
+      <button class="play-btn" id="start-btn">Deploy Into Endless Zone</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "https://unpkg.com/three@0.165.0/build/three.module.js";
+
+    // --- SCENE & ATMOSPHERE ---
+    const canvas = document.getElementById("game-canvas");
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x8fb3d9);
+    scene.fog = new THREE.FogExp2(0x8fb3d9, 0.0042);
+
+    const camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 320);
+
+    // Lighting
+    const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x4b4638, 0.9);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff4dc, 1.9);
+    sunLight.position.set(60, 110, 45);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 260;
+    const d = 85;
+    sunLight.shadow.camera.left = -d;
+    sunLight.shadow.camera.right = d;
+    sunLight.shadow.camera.top = d;
+    sunLight.shadow.camera.bottom = -d;
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    // --- PROCEDURAL TEXTURES FOR REALISTIC SURFACES ---
+    function makeAsphaltTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#2b2f36";
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 4500; i++) {
+        const v = 35 + Math.floor(Math.random() * 26);
+        ctx.fillStyle = `rgb(${v},${v},${v + 3})`;
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+      }
+      ctx.fillStyle = "#e5b84b";
+      ctx.fillRect(124, 0, 8, 256);
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makeGroundTexture() {
+      const c = document.createElement("canvas");
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#5c6643";
+      ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 3500; i++) {
+        ctx.fillStyle = Math.random() > 0.5 ? "rgba(120,132,82,0.28)" : "rgba(62,68,42,0.28)";
+        ctx.fillRect(Math.random() * 256, Math.random() * 256, 3, 3);
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(4, 4);
+      return tex;
+    }
+
+    const asphaltTex = makeAsphaltTexture();
+    const groundTex = makeGroundTexture();
+
+    // --- WEAPONS CONFIG ---
+    const WEAPONS = [
+      { id: 0, name: "Assault Rifle", damage: 26, fireRate: 0.13, spread: 0.014, color: 0x22262e, length: 0.85 },
+      { id: 1, name: "Tactical SMG", damage: 17, fireRate: 0.075, spread: 0.032, color: 0x343a40, length: 0.58 },
+      { id: 2, name: "Marksman Rifle", damage: 68, fireRate: 0.55, spread: 0.002, color: 0x1b263b, length: 1.15 }
+    ];
+
+    let currentWeaponIdx = 0;
+    let lastShotTime = 0;
+
+    // First-person weapon viewmodel
+    const weaponGroup = new THREE.Group();
+    const gunBody = new THREE.Mesh(
+      new THREE.BoxGeometry(0.11, 0.13, 0.85),
+      new THREE.MeshStandardMaterial({ color: 0x22262e, metalness: 0.7, roughness: 0.3 })
+    );
+    const muzzleFlash = new THREE.PointLight(0xffaa33, 0, 8);
+    muzzleFlash.position.set(0, 0.05, -0.55);
+    weaponGroup.add(gunBody, muzzleFlash);
+    weaponGroup.position.set(0.34, -0.28, -0.58);
+    camera.add(weaponGroup);
+    scene.add(camera);
+
+    function applyWeaponVisual() {
+      const w = WEAPONS[currentWeaponIdx];
+      gunBody.material.color.setHex(w.color);
+      gunBody.scale.z = w.length / 0.85;
+      document.querySelectorAll(".weapon-slot").forEach((el, idx) => {
+        el.classList.toggle("active", idx === currentWeaponIdx);
+      });
+    }
+    applyWeaponVisual();
+
+    // --- PLAYER & VEHICLE STATE ---
+    const player = {
+      pos: new THREE.Vector3(0, 1.75, 0),
+      vel: new THREE.Vector3(),
+      yaw: 0,
+      pitch: 0,
+      hp: 100,
+      armor: 60,
+      kills: 0,
+      onGround: true,
+      inCar: null
+    };
+
+    const keys = {};
+    let isPointerLocked = false;
+    let isMouseDown = false;
+    let gameActive = false;
+
+    // --- ENDLESS CHUNK SYSTEM ---
+    const CHUNK_SIZE = 70;
+    const VIEW_RADIUS = 2; // 5x5 active sectors around player
+    const chunks = new Map();
+    const cars = [];
+    const enemies = [];
+    const colliders = []; // { minX, maxX, minZ, maxZ, height }
+
+    function pseudoRandom(x, z, salt = 0) {
+      const n = Math.sin(x * 127.1 + z * 311.7 + salt * 74.7) * 43758.5453123;
+      return n - Math.floor(n);
+    }
+
+    function createHouse(x, z, rotY, paletteIdx) {
+      const palettes = [
+        { wall: 0xe8e2d5, roof: 0x7c2d12, trim: 0xd6cfc2 },
+        { wall: 0xd8dee6, roof: 0x1e293b, trim: 0x94a3b8 },
+        { wall: 0xe6ccb2, roof: 0x4a2c18, trim: 0xddb892 }
+      ];
+      const pal = palettes[paletteIdx % palettes.length];
+      const group = new THREE.Group();
+      const w = 11, h = 6.2, d = 9;
+
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(w, h, d),
+        new THREE.MeshStandardMaterial({ color: pal.wall, roughness: 0.85 })
+      );
+      base.position.y = h / 2;
+      base.castShadow = true;
+      base.receiveShadow = true;
+
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(8.6, 3.4, 4),
+        new THREE.MeshStandardMaterial({ color: pal.roof, roughness: 0.75 })
+      );
+      roof.position.y = h + 1.7;
+      roof.rotation.y = Math.PI / 4;
+      roof.castShadow = true;
+
+      // Windows
+      const winMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        metalness: 0.85,
+        roughness: 0.15
+      });
+      const win1 = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.5, 0.2), winMat);
+      win1.position.set(-2.6, 3.1, d / 2 + 0.05);
+      const win2 = win1.clone();
+      win2.position.x = 2.6;
+
+      group.add(base, roof, win1, win2);
+      group.position.set(x, 0, z);
+      group.rotation.y = rotY;
+      scene.add(group);
+
+      // Axis-aligned bounding box for collision
+      const cos = Math.abs(Math.cos(rotY));
+      const sin = Math.abs(Math.sin(rotY));
+      const bw = w * cos + d * sin;
+      const bd = w * sin + d * cos;
+      const box = {
+        minX: x - bw / 2,
+        maxX: x + bw / 2,
+        minZ: z - bd / 2,
+        maxZ: z + bd / 2,
+        height: h
+      };
+      colliders.push(box);
+
+      return { group, box };
+    }
+
+    function createSUV(x, z, rotY, colorHex) {
+      const carGroup = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        metalness: 0.65,
+        roughness: 0.25
+      });
+
+      const chassis = new THREE.Mesh(new THREE.BoxGeometry(2.3, 1.05, 4.7), bodyMat);
+      chassis.position.y = 0.95;
+      chassis.castShadow = true;
+      chassis.receiveShadow = true;
+
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(1.95, 0.85, 2.4),
+        new THREE.MeshStandardMaterial({ color: 0x16202e, metalness: 0.8, roughness: 0.15 })
+      );
+      cabin.position.set(0, 1.82, -0.2);
+      cabin.castShadow = true;
+
+      const wheels = [];
+      const wheelGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.42, 18);
+      wheelGeo.rotateZ(Math.PI / 2);
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x141619, roughness: 0.9 });
+
+      const wheelOffsets = [
+        [-1.22, 0.52, 1.5],
+        [1.22, 0.52, 1.5],
+        [-1.22, 0.52, -1.5],
+        [1.22, 0.52, -1.5]
+      ];
+      wheelOffsets.forEach(([wx, wy, wz]) => {
+        const wMesh = new THREE.Mesh(wheelGeo, wheelMat);
+        wMesh.position.set(wx, wy, wz);
+        wMesh.castShadow = true;
+        carGroup.add(wMesh);
+        wheels.push(wMesh);
+      });
+
+      carGroup.add(chassis, cabin);
+      carGroup.position.set(x, 0, z);
+      carGroup.rotation.y = rotY;
+      scene.add(carGroup);
+
+      const carObj = {
+        mesh: carGroup,
+        wheels,
+        speed: 0,
+        steer: 0,
+        hp: 250
+      };
+      cars.push(carObj);
+      return carObj;
+    }
+
+    function createEnemy(x, z) {
+      const g = new THREE.Group();
+      const suitMat = new THREE.MeshStandardMaterial({ color: 0x252a34, roughness: 0.6 });
+      const armorMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.5 });
+      const headMat = new THREE.MeshStandardMaterial({ color: 0xd9a07a, roughness: 0.7 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.85, 1.15, 0.45), suitMat);
+      torso.position.y = 1.25;
+      torso.castShadow = true;
+
+      const vest = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.65, 0.5), armorMat);
+      vest.position.y = 1.45;
+      vest.castShadow = true;
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.45, 0.45), headMat);
+      head.position.y = 2.08;
+      head.castShadow = true;
+
+      g.add(torso, vest, head);
+      g.position.set(x, 0, z);
+      scene.add(g);
+
+      const enemy = {
+        mesh: g,
+        hp: 100,
+        fireCooldown: 1 + Math.random() * 1.5,
+        patrolAngle: Math.random() * Math.PI * 2
+      };
+      enemies.push(enemy);
+      return enemy;
+    }
+
+    function buildChunk(cx, cz) {
+      const key = `${cx},${cz}`;
+      if (chunks.has(key)) return;
+
+      const group = new THREE.Group();
+      const worldX = cx * CHUNK_SIZE;
+      const worldZ = cz * CHUNK_SIZE;
+
+      const ground = new THREE.Mesh(
+        new THREE.PlaneGeometry(CHUNK_SIZE, CHUNK_SIZE),
+        new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.92 })
+      );
+      ground.rotation.x = -Math.PI / 2;
+      ground.position.set(worldX, 0, worldZ);
+      ground.receiveShadow = true;
+      group.add(ground);
+
+      // Roads along grid axes every chunk
+      const roadMat = new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.85 });
+      const roadNS = new THREE.Mesh(new THREE.PlaneGeometry(11, CHUNK_SIZE), roadMat);
+      roadNS.rotation.x = -Math.PI / 2;
+      roadNS.position.set(worldX, 0.02, worldZ);
+      roadNS.receiveShadow = true;
+      group.add(roadNS);
+
+      if (cz % 2 === 0) {
+        const roadEW = new THREE.Mesh(new THREE.PlaneGeometry(CHUNK_SIZE, 11), roadMat);
+        roadEW.rotation.x = -Math.PI / 2;
+        roadEW.position.set(worldX, 0.03, worldZ);
+        roadEW.receiveShadow = true;
+        group.add(roadEW);
+      }
+
+      scene.add(group);
+
+      const createdColliders = [];
+      const createdCars = [];
+      const createdEnemies = [];
+
+      // Houses placed away from center road
+      const r1 = pseudoRandom(cx, cz, 1);
+      const r2 = pseudoRandom(cx, cz, 2);
+      if (r1 > 0.25 && (Math.abs(cx) + Math.abs(cz) > 0)) {
+        const h1 = createHouse(worldX + 20, worldZ + 18, Math.PI, Math.floor(r1 * 10));
+        createdColliders.push(h1.box);
+      }
+      if (r2 > 0.35 && (Math.abs(cx) + Math.abs(cz) > 0)) {
+        const h2 = createHouse(worldX - 21, worldZ - 19, 0, Math.floor(r2 * 10));
+        createdColliders.push(h2.box);
+      }
+
+      // SUV on road
+      if (pseudoRandom(cx, cz, 3) > 0.45 && (Math.abs(cx) + Math.abs(cz) > 0)) {
+        const carColors = [0xd97706, 0x2563eb, 0xdc2626, 0xe2e8f0, 0x059669];
+        const cHex = carColors[Math.floor(pseudoRandom(cx, cz, 4) * carColors.length)];
+        const car = createSUV(worldX + 2.8, worldZ + (r1 - 0.5) * 32, 0, cHex);
+        createdCars.push(car);
+      }
+
+      // Opponents
+      const enemyCount = (Math.abs(cx) + Math.abs(cz) === 0) ? 0 : (pseudoRandom(cx, cz, 5) > 0.35 ? 2 : 1);
+      for (let i = 0; i < enemyCount; i++) {
+        const ex = worldX + (pseudoRandom(cx, cz, 10 + i) - 0.5) * 44;
+        const ez = worldZ + (pseudoRandom(cx, cz, 20 + i) - 0.5) * 44;
+        createdEnemies.push(createEnemy(ex, ez));
+      }
+
+      chunks.set(key, { group, createdColliders, createdCars, createdEnemies });
+    }
+
+    function updateEndlessWorld() {
+      const pcx = Math.round(player.pos.x / CHUNK_SIZE);
+      const pcz = Math.round(player.pos.z / CHUNK_SIZE);
+      document.getElementById("sector-coord").textContent = `${pcx}, ${pcz}`;
+
+      const needed = new Set();
+      for (let dx = -VIEW_RADIUS; dx <= VIEW_RADIUS; dx++) {
+        for (let dz = -VIEW_RADIUS; dz <= VIEW_RADIUS; dz++) {
+          const cx = pcx + dx;
+          const cz = pcz + dz;
+          needed.add(`${cx},${cz}`);
+          buildChunk(cx, cz);
+        }
+      }
+
+      for (const [key, data] of chunks.entries()) {
+        if (!needed.has(key)) {
+          scene.remove(data.group);
+          data.createdColliders.forEach(b => {
+            const i = colliders.indexOf(b);
+            if (i !== -1) colliders.splice(i, 1);
+          });
+          data.createdCars.forEach(c => {
+            if (player.inCar === c) return;
+            scene.remove(c.mesh);
+            const i = cars.indexOf(c);
+            if (i !== -1) cars.splice(i, 1);
+          });
+          data.createdEnemies.forEach(e => {
+            scene.remove(e.mesh);
+            const i = enemies.indexOf(e);
+            if (i !== -1) enemies.splice(i, 1);
+          });
+          chunks.delete(key);
+        }
+      }
+    }
+
+    // --- TRACERS & COMBAT ---
+    function spawnTracer(start, end, color = 0xffe066) {
+      const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
+      const mat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.9 });
+      const line = new THREE.Line(geo, mat);
+      scene.add(line);
+      setTimeout(() => scene.remove(line), 55);
+    }
+
+    function damagePlayer(amount) {
+      if (!gameActive) return;
+      if (player.armor > 0) {
+        const absorbed = Math.min(player.armor, amount * 0.6);
+        player.armor = Math.max(0, player.armor - absorbed);
+        amount -= absorbed;
+      }
+      player.hp = Math.max(0, player.hp - amount);
+      updateHUD();
+      if (player.hp <= 0) {
+        endGame();
+      }
+    }
+
+    function fireWeapon(now) {
+      const w = WEAPONS[currentWeaponIdx];
+      if (now - lastShotTime < w.fireRate) return;
+      lastShotTime = now;
+
+      muzzleFlash.intensity = 4;
+      gunBody.position.z = -0.48;
+
+      const dir = new THREE.Vector3(0, 0, -1);
+      dir.x += (Math.random() - 0.5) * w.spread;
+      dir.y += (Math.random() - 0.5) * w.spread;
+      dir.applyQuaternion(camera.quaternion).normalize();
+
+      const origin = camera.position.clone().addScaledVector(dir, 0.8);
+      const maxDist = 130;
+      let hitDist = maxDist;
+      let hitEnemy = null;
+
+      for (const e of enemies) {
+        const toEnemy = e.mesh.position.clone().add(new THREE.Vector3(0, 1.35, 0)).sub(origin);
+        const proj = toEnemy.dot(dir);
+        if (proj > 0 && proj < hitDist) {
+          const perpSq = toEnemy.lengthSq() - proj * proj;
+          if (perpSq < 0.72 * 0.72) {
+            hitDist = proj;
+            hitEnemy = e;
+          }
+        }
+      }
+
+      const endPt = origin.clone().addScaledVector(dir, hitDist);
+      spawnTracer(origin, endPt);
+
+      if (hitEnemy) {
+        hitEnemy.hp -= w.damage;
+        if (hitEnemy.hp <= 0) {
+          scene.remove(hitEnemy.mesh);
+          const idx = enemies.indexOf(hitEnemy);
+          if (idx !== -1) enemies.splice(idx, 1);
+          player.kills += 1;
+          player.armor = Math.min(100, player.armor + 15);
+          updateHUD();
+        }
+      }
+    }
+
+    function updateHUD() {
+      document.getElementById("hp-text").textContent = Math.ceil(player.hp);
+      document.getElementById("armor-text").textContent = Math.ceil(player.armor);
+      document.getElementById("hp-fill").style.width = `${player.hp}%`;
+      document.getElementById("armor-fill").style.width = `${player.armor}%`;
+      document.getElementById("kills-count").textContent = player.kills;
+      document.getElementById("mode-status").textContent = player.inCar ? "Driving SUV" : "On Foot";
+    }
+
+    function collidesXZ(x, z, radius = 0.65) {
+      for (const b of colliders) {
+        if (x + radius > b.minX && x - radius < b.maxX && z + radius > b.minZ && z - radius < b.maxZ) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    // --- INPUT LISTENERS ---
+    window.addEventListener("keydown", e => {
+      keys[e.code] = true;
+      if (!gameActive) return;
+      if (e.code === "Digit1") { currentWeaponIdx = 0; applyWeaponVisual(); }
+      if (e.code === "Digit2") { currentWeaponIdx = 1; applyWeaponVisual(); }
+      if (e.code === "Digit3") { currentWeaponIdx = 2; applyWeaponVisual(); }
+      if (e.code === "KeyE") toggleCar();
+    });
+    window.addEventListener("keyup", e => { keys[e.code] = false; });
+
+    window.addEventListener("mousemove", e => {
+      if (!isPointerLocked || !gameActive) return;
+      const sens = 0.0022;
+      player.yaw -= e.movementX * sens;
+      player.pitch -= e.movementY * sens;
+      player.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, player.pitch));
+    });
+
+    window.addEventListener("mousedown", e => {
+      if (e.button === 0) {
+        isMouseDown = true;
+        if (gameActive && !isPointerLocked) {
+          canvas.requestPointerLock();
+        }
+      }
+    });
+    window.addEventListener("mouseup", e => {
+      if (e.button === 0) isMouseDown = false;
+    });
+
+    document.addEventListener("pointerlockchange", () => {
+      isPointerLocked = document.pointerLockElement === canvas;
+    });
+
+    function toggleCar() {
+      if (player.inCar) {
+        const car = player.inCar;
+        player.inCar = null;
+        player.pos.set(car.mesh.position.x + 2.4, 1.75, car.mesh.position.z);
+        weaponGroup.visible = true;
+        updateHUD();
+        return;
+      }
+      for (const car of cars) {
+        if (car.mesh.position.distanceTo(player.pos) < 5.2) {
+          player.inCar = car;
+          weaponGroup.visible = false;
+          updateHUD();
+          break;
+        }
+      }
+    }
+
+    function endGame() {
+      gameActive = false;
+      isMouseDown = false;
+      if (document.pointerLockElement) document.exitPointerLock();
+      document.getElementById("hud").style.display = "none";
+      document.getElementById("menu-title").textContent = "ELIMINATED";
+      document.getElementById("menu-desc").textContent =
+        `You eliminated ${player.kills} opponent(s) in Sector ${document.getElementById("sector-coord").textContent}.`;
+      document.getElementById("start-btn").textContent = "Redeploy Into Endless Zone";
+      document.getElementById("overlay").style.display = "flex";
+    }
+
+    document.getElementById("start-btn").addEventListener("click", () => {
+      player.pos.set(0, 1.75, 0);
+      player.vel.set(0, 0, 0);
+      player.hp = 100;
+      player.armor = 60;
+      player.kills = 0;
+      player.inCar = null;
+      weaponGroup.visible = true;
+      updateHUD();
+      document.getElementById("overlay").style.display = "none";
+      document.getElementById("hud").style.display = "block";
+      gameActive = true;
+      canvas.requestPointerLock();
+    });
+
+    window.addEventListener("resize", () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // --- MAIN LOOP ---
+    let prevTime = performance.now();
+    updateEndlessWorld();
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - prevTime) / 1000, 0.05);
+      prevTime = now;
+
+      if (gameActive) {
+        updateEndlessWorld();
+
+        // Nearby vehicle prompt
+        let nearCar = null;
+        if (!player.inCar) {
+          for (const c of cars) {
+            if (c.mesh.position.distanceTo(player.pos) < 5.2) { nearCar = c; break; }
+          }
+        }
+        const promptEl = document.getElementById("prompt-banner");
+        if (player.inCar) {
+          promptEl.textContent = "Press [E] to Exit SUV";
+          promptEl.style.display = "block";
+        } else if (nearCar) {
+          promptEl.textContent = "Press [E] to Drive SUV";
+          promptEl.style.display = "block";
+        } else {
+          promptEl.style.display = "none";
+        }
+
+        if (player.inCar) {
+          const car = player.inCar;
+          const accel = keys["ShiftLeft"] || keys["ShiftRight"] ? 46 : 28;
+          if (keys["KeyW"] || keys["ArrowUp"]) car.speed += accel * dt;
+          else if (keys["KeyS"] || keys["ArrowDown"]) car.speed -= accel * 0.8 * dt;
+          else car.speed *= Math.pow(0.25, dt);
+
+          car.speed = Math.max(-14, Math.min(36, car.speed));
+          const turnRate = 2.1 * (car.speed >= 0 ? 1 : -1);
+          if (keys["KeyA"] || keys["ArrowLeft"]) car.mesh.rotation.y += turnRate * dt * Math.min(1, Math.abs(car.speed) / 4);
+          if (keys["KeyD"] || keys["ArrowRight"]) car.mesh.rotation.y -= turnRate * dt * Math.min(1, Math.abs(car.speed) / 4);
+
+          const nx = car.mesh.position.x + Math.sin(car.mesh.rotation.y) * car.speed * dt;
+          const nz = car.mesh.position.z + Math.cos(car.mesh.rotation.y) * car.speed * dt;
+          if (!collidesXZ(nx, nz, 1.8)) {
+            car.mesh.position.x = nx;
+            car.mesh.position.z = nz;
+          } else {
+            car.speed *= -0.3;
+          }
+
+          car.wheels.forEach(w => { w.rotation.x += car.speed * dt * 1.9; });
+          player.pos.set(car.mesh.position.x, 2.55, car.mesh.position.z);
+
+          camera.position.copy(player.pos);
+          camera.rotation.order = "YXZ";
+          camera.rotation.y = car.mesh.rotation.y + player.yaw * 0.4;
+          camera.rotation.x = player.pitch * 0.6;
+        } else {
+          // On-foot movement
+          const speed = (keys["ShiftLeft"] || keys["ShiftRight"]) ? 13.5 : 8.2;
+          const forward = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+          const right = new THREE.Vector3(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+          const move = new THREE.Vector3();
+
+          if (keys["KeyW"] || keys["ArrowUp"]) move.add(forward);
+          if (keys["KeyS"] || keys["ArrowDown"]) move.sub(forward);
+          if (keys["KeyD"] || keys["ArrowRight"]) move.add(right);
+          if (keys["KeyA"] || keys["ArrowLeft"]) move.sub(right);
+          if (move.lengthSq() > 0) move.normalize().multiplyScalar(speed);
+
+          if (keys["Space"] && player.onGround) {
+            player.vel.y = 7.2;
+            player.onGround = false;
+          }
+          player.vel.y -= 19.5 * dt;
+
+          const nextX = player.pos.x + move.x * dt;
+          const nextZ = player.pos.z + move.z * dt;
+          if (!collidesXZ(nextX, player.pos.z)) player.pos.x = nextX;
+          if (!collidesXZ(player.pos.x, nextZ)) player.pos.z = nextZ;
+
+          player.pos.y += player.vel.y * dt;
+          if (player.pos.y <= 1.75) {
+            player.pos.y = 1.75;
+            player.vel.y = 0;
+            player.onGround = true;
+          }
+
+          camera.position.copy(player.pos);
+          camera.rotation.order = "YXZ";
+          camera.rotation.y = player.yaw;
+          camera.rotation.x = player.pitch;
+
+          // Subtle weapon bob & recoil recovery
+          muzzleFlash.intensity = Math.max(0, muzzleFlash.intensity - dt * 45);
+          gunBody.position.z += (-0.58 - gunBody.position.z) * Math.min(1, dt * 18);
+          gunBody.position.y = -0.28 + Math.sin(now * 0.01) * (move.lengthSq() > 0.1 ? 0.012 : 0.002);
+
+          if (isMouseDown) fireWeapon(now / 1000);
+        }
+
+        // Keep sun shadow centered near player
+        sunLight.position.set(player.pos.x + 60, 110, player.pos.z + 45);
+        sunLight.target.position.copy(player.pos);
+        sunLight.target.updateMatrixWorld();
+
+        // Update AI opponents
+        for (let i = enemies.length - 1; i >= 0; i--) {
+          const e = enemies[i];
+          const toPlayer = player.pos.clone().sub(e.mesh.position);
+          toPlayer.y = 0;
+          const dist = toPlayer.length();
+
+          if (dist < 68) {
+            e.mesh.lookAt(player.pos.x, 0, player.pos.z);
+            if (dist > 14) {
+              const step = toPlayer.normalize().multiplyScalar(4.4 * dt);
+              if (!collidesXZ(e.mesh.position.x + step.x, e.mesh.position.z + step.z, 0.5)) {
+                e.mesh.position.add(step);
+              }
+            }
+
+            // Roadkill check with SUV
+            if (player.inCar && Math.abs(player.inCar.speed) > 9 && e.mesh.position.distanceTo(player.inCar.mesh.position) < 3.1) {
+              scene.remove(e.mesh);
+              enemies.splice(i, 1);
+              player.kills += 1;
+              updateHUD();
+              continue;
+            }
+
+            e.fireCooldown -= dt;
+            if (e.fireCooldown <= 0 && dist < 55) {
+              e.fireCooldown = 1.1 + Math.random() * 1.1;
+              const start = e.mesh.position.clone().add(new THREE.Vector3(0, 1.65, 0));
+              const target = player.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 1.2, -0.2, (Math.random() - 0.5) * 1.2));
+              spawnTracer(start, target, 0xff5252);
+              if (Math.random() < 0.55) {
+                damagePlayer(player.inCar ? 4 : 9);
+              }
+            }
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
